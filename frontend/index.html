@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Taxi AI</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Leaflet Map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+</head>
+
+<body class="bg-gray-900 flex items-center justify-center min-h-screen">
+
+<div class="bg-gray-800 p-8 rounded-2xl shadow-xl w-[400px] text-white">
+
+    <h1 class="text-2xl font-bold text-center mb-6">🚕 Taxi AI</h1>
+
+    <!-- INPUTS -->
+    <input id="passenger" placeholder="Passengers" class="w-full mb-2 p-2 rounded bg-gray-700">
+    <input id="hour" placeholder="Hour (0-23)" class="w-full mb-2 p-2 rounded bg-gray-700">
+    <input id="pickup_lat" placeholder="Pickup Latitude" class="w-full mb-2 p-2 rounded bg-gray-700">
+    <input id="pickup_lon" placeholder="Pickup Longitude" class="w-full mb-2 p-2 rounded bg-gray-700">
+    <input id="drop_lat" placeholder="Drop Latitude" class="w-full mb-2 p-2 rounded bg-gray-700">
+    <input id="drop_lon" placeholder="Drop Longitude" class="w-full mb-2 p-2 rounded bg-gray-700">
+
+    <!-- BUTTONS -->
+    <button onclick="predict()" 
+        class="w-full bg-blue-600 hover:bg-blue-700 p-2 rounded mt-3">
+        🚀 Predict Duration
+    </button>
+
+    <button onclick="explain()" 
+        class="w-full bg-green-600 hover:bg-green-700 p-2 rounded mt-2">
+        🤖 Explain Prediction
+    </button>
+
+    <!-- LOADING -->
+    <p id="loading" class="text-yellow-400 text-center mt-2 hidden">⏳ Processing...</p>
+
+    <!-- RESULT -->
+    <div class="mt-4 text-center">
+        <p id="result" class="text-xl font-bold"></p>
+        <p id="explanation" class="text-sm mt-2 text-gray-300"></p>
+    </div>
+
+    <!-- MAP -->
+    <div id="map" class="mt-4 rounded" style="height: 250px;"></div>
+
+</div>
+
+<script>
+
+let map = L.map('map').setView([40.7128, -74.0060], 12);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+}).addTo(map);
+
+let marker1, marker2, line;
+
+function updateMap(pickup_lat, pickup_lon, drop_lat, drop_lon) {
+
+    if (marker1) map.removeLayer(marker1);
+    if (marker2) map.removeLayer(marker2);
+    if (line) map.removeLayer(line);
+
+    marker1 = L.marker([pickup_lat, pickup_lon]).addTo(map)
+        .bindPopup("Pickup");
+
+    marker2 = L.marker([drop_lat, drop_lon]).addTo(map)
+        .bindPopup("Drop");
+
+    line = L.polyline([
+        [pickup_lat, pickup_lon],
+        [drop_lat, drop_lon]
+    ], {color: 'blue'}).addTo(map);
+
+    map.fitBounds(line.getBounds());
+}
+
+async function predict() {
+
+    document.getElementById("loading").classList.remove("hidden");
+
+    let data = {
+        passenger_count: parseInt(document.getElementById("passenger").value) || 2,
+        pickup_lat: parseFloat(document.getElementById("pickup_lat").value) || 40.7128,
+        pickup_lon: parseFloat(document.getElementById("pickup_lon").value) || -74.0060,
+        drop_lat: parseFloat(document.getElementById("drop_lat").value) || 40.7306,
+        drop_lon: parseFloat(document.getElementById("drop_lon").value) || -73.9352,
+        hour: parseInt(document.getElementById("hour").value) || 14
+    };
+
+    updateMap(
+        data.pickup_lat,
+        data.pickup_lon,
+        data.drop_lat,
+        data.drop_lon
+    );
+
+    try {
+        let res = await fetch("http://127.0.0.1:8000/predict", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(data)
+        });
+
+        let result = await res.json();
+
+        document.getElementById("result").innerText =
+            "⏱ " + Math.round(result.trip_duration) + " seconds";
+
+    } catch (err) {
+        alert("Backend not working!");
+    }
+
+    document.getElementById("loading").classList.add("hidden");
+}
+
+async function explain() {
+
+    let data = {
+        passenger_count: parseInt(document.getElementById("passenger").value) || 2,
+        hour: parseInt(document.getElementById("hour").value) || 14
+    };
+
+    try {
+        let res = await fetch("http://127.0.0.1:8000/explain", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(data)
+        });
+
+        let result = await res.json();
+
+        document.getElementById("explanation").innerText =
+            result.explanation;
+
+    } catch (err) {
+        alert("Explain API not working!");
+    }
+}
+
+</script>
+
+</body>
+</html>
